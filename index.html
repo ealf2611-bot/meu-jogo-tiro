@@ -1,0 +1,205 @@
+# meu-jogo-tiro
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Invasão Estelar Neon 🚀</title>
+    <style>
+        * { box-sizing: border-box; user-select: none; }
+        body { margin: 0; padding: 0; background-color: #0b0b12; font-family: 'Segoe UI', Arial, sans-serif; color: #fff; overflow: hidden; display: flex; flex-direction: column; align-items: center; justify-content: center; height: 100vh; }
+        #menu, #game-screen { display: flex; flex-direction: column; align-items: center; justify-content: center; width: 100%; max-width: 400px; height: 100%; max-height: 700px; padding: 20px; position: relative; }
+        #game-screen { display: none; }
+        h1 { font-size: 2.2rem; margin-bottom: 5px; color: #00ffcc; text-shadow: 0 0 15px #00ffcc; text-align: center; }
+        p.subtitle { color: #8a8ab0; margin-bottom: 30px; text-align: center; font-size: 0.95rem; }
+        .btn { background: linear-gradient(135deg, #00ffcc, #0077ff); border: none; color: #0b0b12; padding: 14px 30px; font-size: 1.1rem; font-weight: bold; border-radius: 12px; cursor: pointer; margin: 8px 0; width: 85%; box-shadow: 0 5px 15px rgba(0, 255, 204, 0.3); transition: transform 0.1s; text-align: center; }
+        .btn:active { transform: scale(0.95); }
+        .btn-dif { background: #1a1a2e; border: 2px solid #3d3d6b; color: #a3a3d1; }
+        .btn-dif.active { background: linear-gradient(135deg, #ff007f, #7f00ff); color: #fff; border-color: transparent; box-shadow: 0 5px 15px rgba(255, 0, 127, 0.4); }
+        #canvas-container { position: relative; width: 100%; aspect-ratio: 9/14; background: radial-gradient(circle at center, #14142b 0%, #080811 100%); border: 3px solid #3d3d6b; border-radius: 16px; box-shadow: 0 0 25px rgba(111, 0, 255, 0.2); overflow: hidden; }
+        canvas { display: block; width: 100%; height: 100%; }
+        .hud { position: absolute; top: 15px; left: 15px; right: 15px; display: flex; justify-content: space-between; font-weight: bold; font-size: 1.1rem; color: #00ffcc; text-shadow: 0 0 5px rgba(0,255,204,0.5); pointer-events: none; }
+        .life-bar-bg { width: 100px; height: 12px; background: #222; border-radius: 6px; border: 1px solid #444; overflow: hidden; margin-top: 5px; }
+        .life-bar { height: 100%; background: linear-gradient(90deg, #ff0055, #ff00aa); width: 100%; transition: width 0.2s; }
+        .overlay-screen { position: absolute; top: 0; left: 0; width: 100%; height: 100%; background: rgba(11, 11, 18, 0.9); display: flex; flex-direction: column; align-items: center; justify-content: center; border-radius: 16px; display: none; padding: 20px; text-align: center; }
+        .overlay-screen h2 { font-size: 2.2rem; margin-bottom: 10px; }
+        .win h2 { color: #00ff87; text-shadow: 0 0 20px #00ff87; }
+        .lose h2 { color: #ff0055; text-shadow: 0 0 20px #ff0055; }
+        .overlay-screen p { color: #a3a3d1; margin-bottom: 25px; font-size: 1.1rem; }
+    </style>
+</head>
+<body>
+
+    <!-- TELA DE MENU -->
+    <div id="menu">
+        <h1>GALÁXIA NEON</h1>
+        <p class="subtitle">Desvie, destrua e sobreviva na nuvem!</p>
+        
+        <button class="btn btn-dif active" onclick="setDifficulty('facil', this)">FÁCIL</button>
+        <button class="btn btn-dif" onclick="setDifficulty('medio', this)">MÉDIO</button>
+        <button class="btn btn-dif" onclick="setDifficulty('dificil', this)">DIFÍCIL</button>
+        <button class="btn btn-dif" onclick="setDifficulty('extremo', this)">EXTREMO</button>
+        
+        <button class="btn" style="margin-top: 30px;" onclick="startGame()">JOGAR AGORA 🚀</button>
+    </div>
+
+    <!-- TELA DO JOGO -->
+    <div id="game-screen">
+        <div id="canvas-container">
+            <canvas id="gameCanvas"></canvas>
+            
+            <div class="hud">
+                <div>PONTOS: <span id="scoreVal">0</span> / <span id="targetVal">60</span></div>
+                <div>
+                    VIDA
+                    <div class="life-bar-bg"><div class="life-bar" id="lifeBar"></div></div>
+                </div>
+            </div>
+
+            <!-- TELA VITÓRIA -->
+            <div id="winScreen" class="overlay-screen win">
+                <h2>VOCÊ VENCEU! 🏆</h2>
+                <p>A galáxia está salva graças às suas habilidades.</p>
+                <button class="btn" onclick="backToMenu()">VOLTAR AO MENU</button>
+            </div>
+
+            <!-- TELA DERROTA -->
+            <div id="loseScreen" class="overlay-screen lose">
+                <h2>GAME OVER 💥</h2>
+                <p>Sua nave foi destruída pelos invasores.</p>
+                <button class="btn" onclick="backToMenu()">TENTAR NOVAMENTE</button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        const canvas = document.getElementById('gameCanvas');
+        const ctx = canvas.getContext('2d');
+        
+        let difficulty = 'facil';
+        let gameActive = false;
+        let score = 0;
+        let player, lasers, enemies, stars;
+        let spawnTimer = 0;
+
+        const config = {
+            facil: { speed: 1.8, spawnRate: 50, target: 40, label: "Fácil" },
+            medio: { speed: 2.8, spawnRate: 40, target: 60, label: "Médio" },
+            dificil: { speed: 4.0, spawnRate: 28, target: 80, label: "Difícil" },
+            extremo: { speed: 6.0, spawnRate: 18, target: 100, label: "Extremo" }
+        };
+
+        function setDifficulty(level, element) {
+            difficulty = level;
+            document.querySelectorAll('.btn-dif').forEach(b => b.classList.remove('active'));
+            element.classList.add('active');
+        }
+
+        function resizeCanvas() {
+            canvas.width = canvas.offsetWidth;
+            canvas.height = canvas.offsetHeight;
+        }
+
+        function startGame() {
+            document.getElementById('menu').style.display = 'none';
+            document.getElementById('game-screen').style.display = 'flex';
+            document.getElementById('winScreen').style.display = 'none';
+            document.getElementById('loseScreen').style.display = 'none';
+            
+            resizeCanvas();
+            score = 0;
+            document.getElementById('scoreVal').textContent = score;
+            document.getElementById('targetVal').textContent = config[difficulty].target;
+            document.getElementById('lifeBar').style.width = '100%';
+
+            player = { x: canvas.width / 2, y: canvas.height - 70, size: 25, hp: 100 };
+            lasers = [];
+            enemies = [];
+            stars = Array.from({length: 40}, () => ({ x: Math.random() * canvas.width, y: Math.random() * canvas.height, size: Math.random() * 2, speed: Math.random() * 2 + 1 }));
+            
+            gameActive = true;
+            loop();
+        }
+
+        // Controle Touch Inteligente para Celular
+        window.addEventListener('touchmove', (e) => {
+            if (!gameActive) return;
+            const rect = canvas.getBoundingClientRect();
+            const touch = e.touches[0];
+            let targetX = touch.clientX - rect.left;
+            let targetY = touch.clientY - rect.top;
+            
+            // Suaviza e limita dentro do canvas
+            if (targetX > 15 && targetX < canvas.width - 15) player.x = targetX;
+            if (targetY > canvas.height / 2 && targetY < canvas.height - 25) player.y = targetY;
+        }, { passive: true });
+
+        let laserCooldown = 0;
+
+        function loop() {
+            if (!gameActive) return;
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+            // 1. Estrelas de fundo
+            ctx.fillStyle = '#fff';
+            stars.forEach(s => {
+                s.y += s.speed;
+                if (s.y > canvas.height) { s.y = 0; s.x = Math.random() * canvas.width; }
+                ctx.fillRect(s.x, s.y, s.size, s.size);
+            });
+
+            // 2. Desenhar Jogador (Nave Neon)
+            ctx.shadowBlur = 15;
+            ctx.shadowColor = '#00ffcc';
+            ctx.fillStyle = '#00ffcc';
+            ctx.beginPath();
+            ctx.moveTo(player.x, player.y - player.size);
+            ctx.lineTo(player.x - player.size, player.y + player.size);
+            ctx.lineTo(player.x + player.size, player.y + player.size);
+            ctx.closePath();
+            ctx.fill();
+            ctx.shadowBlur = 0;
+
+            // 3. Sistema de Tiros Automáticos
+            laserCooldown++;
+            if (laserCooldown >= 12) {
+                lasers.push({ x: player.x, y: player.y - player.size, speed: 7 });
+                laserCooldown = 0;
+            }
+
+            ctx.shadowBlur = 10;
+            ctx.shadowColor = '#00ffff';
+            ctx.fillStyle = '#00ffff';
+            lasers.forEach((l, index) => {
+                l.y -= l.speed;
+                ctx.fillRect(l.x - 2, l.y, 4, 12);
+                if (l.y < 0) lasers.splice(index, 1);
+            });
+
+            // 4. Inimigos (Naves Invasoras)
+            spawnTimer++;
+            if (spawnTimer >= config[difficulty].spawnRate) {
+                enemies.push({
+                    x: Math.random() * (canvas.width - 40) + 20,
+                    y: -20,
+                    size: Math.random() * 10 + 15,
+                    speed: Math.random() * 1.5 + config[difficulty].speed
+                });
+                spawnTimer = 0;
+            }
+
+            enemies.forEach((e, eIdx) => {
+                e.y += e.speed;
+                
+                // Desenhar Inimigo Neon Vermelho
+                ctx.shadowBlur = 12;
+                ctx.shadowColor = '#ff0055';
+                ctx.fillStyle = '#ff0055';
+                ctx.beginPath();
+                ctx.arc(e.x, e.y, e.size, 0, Math.PI * 2);
+                ctx.fill();
+
+                // Colisão Inimigo com Laser
+                lasers.forEach((l, lIdx) => {
+                    let dist = Math.hypot(l.x - e.x, l.y - e.y);
+  
